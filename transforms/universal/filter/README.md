@@ -235,9 +235,28 @@ As shown in the output of the local run of filtering, the metadata contains seve
 * Global statistics:  
   * `total_docs_count`, `total_bytes_count`, `total_columns_count`: total number of documents (rows), bytes, and columns that were present in the input table, before filtering took place  
   * `docs_after_filter`, `bytes_after_filter`, `columns_after_filter`: total number of documents (rows), bytes, and columns that were present in the output table, after filtering took place  
-* Per-criteria statistics: these statistics show the impact of each filtering criteria - number of documents and bytes that it filters out, when applied by itself. We ran the local filter with two filtering criteria, and these are the stats for each of them:  
-  * `docs_filtered_by 'docq_total_words > 100 AND docq_total_words < 200'`, `bytes_filtered_by 'docq_total_words > 100 AND docq_total_words < 200'` - the number of documents and bytes filtered out by the `docq_total_words > 100 AND docq_total_words < 200` filtering condition  
-  * `docs_filtered_by 'docq_perplex_score < 230'`, `bytes_filtered_by 'docq_perplex_score < 230'`  - the number of documents and bytes filtered out by the `docq_perplex_score < 230` filtering condition  
+  * `docs_kept`: the same value as `docs_after_filter`, named to read naturally for "keep what matches" filters
+  * `pct_docs_kept`, `kept_per_million_docs`: the share of rows kept, as a percentage (6 decimal places) and per million rows. These are computed **per input table and then added up across files**, so with more than one input file they are not meaningful. Compute the overall rate yourself as `docs_kept` ÷ `total_docs_count`.
+* Per-criteria statistics: these statistics show the impact of each filtering criterion **evaluated on its own**, ignoring the other criteria and the logical operator. We ran the local filter with two filtering criteria, and these are the stats for each of them:  
+  * `docs_filtered_out_by 'docq_total_words > 100 AND docq_total_words < 200'`, `bytes_filtered_out_by 'docq_total_words > 100 AND docq_total_words < 200'` - the number of documents and bytes that do **not** satisfy the `docq_total_words > 100 AND docq_total_words < 200` condition  
+  * `docs_matching 'docq_total_words > 100 AND docq_total_words < 200'` - the number of documents that **do** satisfy that condition
+  * `docs_filtered_out_by 'docq_perplex_score < 230'`, `bytes_filtered_out_by 'docq_perplex_score < 230'`, `docs_matching 'docq_perplex_score < 230'` - the same statistics for the `docq_perplex_score < 230` condition  
+
+  Because each criterion is evaluated in isolation, the per-criteria counts do not add up to `docs_after_filter` when there is more than one criterion, especially with `OR`.
+
+### Example: splitting scanner output into clean and flagged rows
+
+The filter transform is commonly used after the [YARA](../../code/yara/README.md) and [malware (ClamAV)](../../code/malware/README.md) transforms. YARA writes a boolean `yara_matched` column. ClamAV writes `virus_detection`, which holds a signature name, or null when nothing was detected. To keep rows that **neither** scanner flagged:
+```
+filter_criteria_list = ["virus_detection IS NULL", "yara_matched = false"]
+filter_logical_operator = "AND"
+```
+To keep rows that **either** scanner flagged, for review:
+```
+filter_criteria_list = ["virus_detection IS NOT NULL", "yara_matched = true"]
+filter_logical_operator = "OR"
+```
+Together the two runs account for every input row. "Clean" here only means that neither scanner detected anything. It does not mean the rows are verified safe; see each scanner's README for what it can miss.  
 
 ### Additional Launched Command Line Options 
 The following command line arguments are available in addition to 
