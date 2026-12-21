@@ -167,7 +167,7 @@ header_cleanser = {file =  ["code/header_cleanser/requirements.txt"]}
 license_select = { file = ["code/license_select/requirements.txt"]}
 code_quality = { file = ["code/code_quality/requirements.txt"]}
 code2parquet = {file =  ["code/code2parquet/requirements.txt"]}
-malware = {file =  ["code/code2parquet/requirements.txt"]}
+malware = {file =  ["code/malware/requirements.txt"]}
 code_profiler = { file = ["code/code_profiler/requirements.txt"]}
 repo_level_order = { file= ["code/repo_level_order/requirements.txt"]}
 yara = { file = ["code/yara/requirements.txt"]}

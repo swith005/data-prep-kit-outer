@@ -1,4 +1,6 @@
-ARG BASE_IMAGE=docker.io/rayproject/ray:2.24.0-py310
+# BASE_IMAGE is normally passed in by `make image` (RAY_BASE_IMAGE in .make.defaults);
+# this default only applies to a plain `docker build`.
+ARG BASE_IMAGE=docker.io/rayproject/ray:2.55.1-py312
 
 FROM ${BASE_IMAGE} AS base
 
@@ -37,13 +39,15 @@ COPY --chmod=775 --chown=ray:root dpk_${TRANSFORM_NAME}/ dpk_${TRANSFORM_NAME}/
 COPY --chmod=775 --chown=ray:root requirements.txt requirements.txt
 RUN uv pip install --no-cache-dir -r requirements.txt
 
-# Bake YARA rules into the image at build time (tracks HEAD)
+# Bake YARA rules into the image at build time. --require-pinned fails the build
+# unless every source in sources.json pins a commit and rules_sha256, and the
+# fetched rules match those pins. The manifest is written to /app/rules/MANIFEST.json.
 COPY --chmod=775 --chown=ray:root assets/ /home/ray/assets/
 COPY --chmod=775 --chown=ray:root scripts/fetch_rules.py /home/ray/scripts/fetch_rules.py
 USER root
 RUN mkdir -p /app/rules && chown -R ray:root /app/rules && chmod -R 775 /app/rules
 USER ray
-RUN python /home/ray/scripts/fetch_rules.py \
+RUN python /home/ray/scripts/fetch_rules.py --require-pinned \
     --sources /home/ray/assets/sources.json \
     --rules-dir /app/rules
 

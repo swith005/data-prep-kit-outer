@@ -22,8 +22,10 @@ venv::	.defaults.create-venv
 	if [ -e requirements.txt ]; then \
 		source venv/bin/activate && $(PIP) install -r requirements.txt; \
 	fi
-	# Populate rules/ from assets/sources.json (tracks HEAD)
-	source venv/bin/activate && python scripts/fetch_rules.py
+	# Populate rules/ from the pinned sources in assets/sources.json. The tests use
+	# the committed test-rules/, so a failed fetch (e.g. offline) only warns here.
+	source venv/bin/activate && python scripts/fetch_rules.py || \
+		echo "WARNING: fetching YARA rules failed; rules/ may be incomplete (tests do not need it)"
 
 fetch-rules::
 	python scripts/fetch_rules.py

@@ -58,11 +58,13 @@ Rule sources are declared in [`assets/sources.json`](./assets/sources.json). Eac
   "type": "yara",
   "name": "ReversingLabs YARA Rules",
   "git_url": "https://github.com/reversinglabs/reversinglabs-yara-rules.git",
-  "license": "MIT"
+  "license": "MIT",
+  "commit": "e0a0be54aa1e11ccfd6854e4f19e9476f328fd84",
+  "rules_sha256": "e521bfa9fb720555d1fdcbf56c413c85b969b762f7e6d05b3d3664ee3d1edf2a"
 }
 ```
 
-To add a new source, add an entry and rebuild the image (or re-run `scripts/fetch_rules.py`).
+To add a new source, add an entry without `commit` and `rules_sha256`, run `python scripts/fetch_rules.py --update-pins` to fill them in, review the fetched rules, and rebuild the image. See [Pinning and verification](#pinning-and-verification).
 
 #### Current default sources
 
@@ -87,13 +89,28 @@ make fetch-rules
 
 `make venv` runs this automatically.
 
-> **Rules are not pinned.** `fetch_rules.py` shallow-clones whatever is currently on each source's default branch. It does not pin a commit and does not verify a checksum. As a result:
->
-> * Two images built at different times can contain different rules.
-> * A compromised or changed upstream repository goes straight into the next image you build.
-> * `MANIFEST.json` in the rules directory records the fetch time and how many files came from each source, but not the commit they came from.
->
-> If you need reproducible, auditable scans, review the fetched rules before publishing an image, and record which image tag each dataset was scanned with.
+#### Pinning and verification
+
+Each source in `sources.json` pins two values:
+
+| Field | Meaning |
+|---|---|
+| `commit` | The full 40-character git commit to fetch |
+| `rules_sha256` | A sha256 over the fetched rule files. It hashes the lines `<file sha256>  <relative path>`, sorted by path, so any added, removed, renamed or changed rule file changes it. |
+
+`fetch_rules.py` checks out exactly the pinned commit and fails if the rule content does not match `rules_sha256`. A new commit or a tampered upstream repository therefore cannot change the rules in an image without a reviewed change to `sources.json`. The Docker images run it with `--require-pinned`, so the build also fails if any source has no pin. A source without pins is still accepted outside the image build (for example when trying out a new source), but it is fetched from the tip of its default branch with a warning.
+
+`<rules_dir>/MANIFEST.json` records, for every source, the commit that was fetched, whether it was pinned, its `rules_sha256`, and the sha256 of every rule file.
+
+To move to newer upstream rules:
+
+```bash
+python scripts/fetch_rules.py --update-pins   # re-pin each source to its current upstream tip
+git diff assets/sources.json                   # review the new pins
+diff -r <old rules dir> rules/                 # review the rule changes themselves
+```
+
+Commit the updated `sources.json` only after reviewing the rule changes, then rebuild the image. Nothing updates the rules automatically. Whoever builds and publishes the image decides when to re-pin.
 
 ### Rules directory resolution
 

@@ -1,4 +1,6 @@
-ARG BASE_IMAGE=docker.io/rayproject/ray:2.24.0-py310
+# BASE_IMAGE is normally passed in by `make image` (RAY_BASE_IMAGE in .make.defaults);
+# this default only applies to a plain `docker build`.
+ARG BASE_IMAGE=docker.io/rayproject/ray:2.55.1-py312
 FROM ${BASE_IMAGE}
 
 # see https://docs.openshift.com/container-platform/4.17/openshift_images/create-images.html#use-uid_create-images
