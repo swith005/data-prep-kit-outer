@@ -40,6 +40,7 @@ expected_table = pa.table(
         "yara_rules": pa.array([[], ["EICAR_Test_String"]], type=pa.list_(pa.string())),
         "yara_tags": pa.array([[], []], type=pa.list_(pa.string())),
         "yara_categories": pa.array([[], ["eicar"]], type=pa.list_(pa.string())),
+        "yara_authors": pa.array([[], ["DPK YARA transform tests"]], type=pa.list_(pa.string())),
     }
 )
 # Metadata is asserted exactly (AbstractTableTransformTest compares the full

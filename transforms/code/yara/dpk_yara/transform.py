@@ -38,6 +38,7 @@ MATCHED_COLUMN_KEY = "yara_matched_column"
 RULES_COLUMN_KEY = "yara_rules_column"
 TAGS_COLUMN_KEY = "yara_tags_column"
 CATEGORIES_COLUMN_KEY = "yara_categories_column"
+AUTHORS_COLUMN_KEY = "yara_authors_column"
 FAIL_ON_COMPILE_KEY = "yara_fail_on_compile_error"
 
 DEFAULT_INPUT_COLUMN = "binary_contents"
@@ -45,6 +46,7 @@ DEFAULT_MATCHED_COLUMN = "yara_matched"
 DEFAULT_RULES_COLUMN = "yara_rules"
 DEFAULT_TAGS_COLUMN = "yara_tags"
 DEFAULT_CATEGORIES_COLUMN = "yara_categories"
+DEFAULT_AUTHORS_COLUMN = "yara_authors"
 DEFAULT_FAIL_ON_COMPILE = False
 
 
@@ -79,6 +81,7 @@ class YaraTransform(AbstractTableTransform):
         self.rules_column = config.get(RULES_COLUMN_KEY, DEFAULT_RULES_COLUMN)
         self.tags_column = config.get(TAGS_COLUMN_KEY, DEFAULT_TAGS_COLUMN)
         self.categories_column = config.get(CATEGORIES_COLUMN_KEY, DEFAULT_CATEGORIES_COLUMN)
+        self.authors_column = config.get(AUTHORS_COLUMN_KEY, DEFAULT_AUTHORS_COLUMN)
         self.fail_on_compile = bool(config.get(FAIL_ON_COMPILE_KEY, DEFAULT_FAIL_ON_COMPILE))
 
         self._compiled = self._compile_rules()
@@ -88,46 +91,65 @@ class YaraTransform(AbstractTableTransform):
                 raise RuntimeError(msg)
             logger.warning(msg)
 
-    def _compile_rules(self) -> dict:
-        """Compile rules per source subdirectory under rules_dir.
+    def _compile_rules(self) -> list:
+        """Compile the rules under rules_dir into as few YARA rulesets as possible.
+
+        Each top-level subdirectory is one category. Every rule file gets its
+        own namespace "<category>/<n>", so rule names may repeat across files
+        and the category of a match is recovered from its namespace.
+
+        All categories are first compiled together into a single ruleset,
+        which scans each document once instead of once per category. If that
+        fails, each category is compiled on its own so that one broken source
+        does not disable the others (unless yara_fail_on_compile_error is set).
 
         Adapted from OmniScan's YaraScanner.prepare().
         """
         import yara
 
-        compiled: dict = {}
         if not self.rules_dir.exists():
             logger.warning(f"YARA rules directory not found: {self.rules_dir}")
-            return compiled
+            return []
 
         source_dirs = (
             [self.rules_dir / self.category]
             if self.category
-            else [d for d in self.rules_dir.iterdir() if d.is_dir()]
+            else sorted(d for d in self.rules_dir.iterdir() if d.is_dir() and not d.name.startswith("."))
         )
 
+        by_category: dict[str, dict[str, str]] = {}
         for source_dir in source_dirs:
             if not source_dir.exists():
                 logger.warning(f"Rule directory not found: {source_dir}")
                 continue
-            rule_files = [
+            rule_files = sorted(
                 f
                 for f in source_dir.rglob("*.yar*")
-                if not _is_hidden(f.relative_to(source_dir))
-            ]
-            if not rule_files:
-                continue
-            logger.info(f"Compiling {len(rule_files)} YARA rules from {source_dir.name}")
-            try:
-                compiled[source_dir.name] = yara.compile(
-                    filepaths={str(i): str(f) for i, f in enumerate(rule_files)}
-                )
-            except yara.Error as e:
-                msg = f"YARA compile error in {source_dir.name}: {e}"
-                if self.fail_on_compile:
-                    raise RuntimeError(msg) from e
-                logger.error(msg)
+                if f.is_file() and not _is_hidden(f.relative_to(source_dir))
+            )
+            if rule_files:
+                by_category[source_dir.name] = {
+                    f"{source_dir.name}/{i}": str(f) for i, f in enumerate(rule_files)
+                }
+        if not by_category:
+            return []
 
+        all_files = {ns: path for files in by_category.values() for ns, path in files.items()}
+        logger.info(f"Compiling {len(all_files)} YARA rule files from {len(by_category)} categories")
+        try:
+            return [yara.compile(filepaths=all_files)]
+        except yara.Error as e:
+            msg = f"YARA compile error: {e}"
+            if self.fail_on_compile:
+                raise RuntimeError(msg) from e
+            logger.error(f"{msg}; compiling each category separately")
+
+        compiled = []
+        for category, files in by_category.items():
+            try:
+                compiled.append(yara.compile(filepaths=files))
+            except yara.Error as e:
+                logger.error(f"YARA compile error in {category}, skipping it: {e}")
         return compiled
 
     @staticmethod
@@ -146,21 +168,26 @@ class YaraTransform(AbstractTableTransform):
             )
 
         values = table[self.input_column].to_pylist()
-        matched, rules_out, tags_out, cats_out = [], [], [], []
+        matched, rules_out, tags_out, cats_out, authors_out = [], [], [], [], []
 
         for value in values:
             data = self._to_bytes(value)
             hit_rules: list[str] = []
             hit_tags: set = set()
             hit_cats: list[str] = []
+            hit_authors: list[str] = []
             if data:
-                for category, compiled in self._compiled.items():
+                for compiled in self._compiled:
                     for m in compiled.match(data=data):
                         hit_rules.append(m.rule)
                         hit_tags.update(m.tags)
-                        hit_cats.append(category)
+                        hit_cats.append(m.namespace.split("/", 1)[0])
+                        # Some rule licenses (e.g. DRL 1.1) require the author
+                        # to be kept with match output.
+                        hit_authors.append(str(m.meta.get("author", "")))
             matched.append(bool(hit_rules))
             rules_out.append(hit_rules)
+            authors_out.append(hit_authors)
             tags_out.append(sorted(hit_tags))
             cats_out.append(sorted(set(hit_cats)))
 
@@ -175,6 +202,9 @@ class YaraTransform(AbstractTableTransform):
         )
         table = TransformUtils.add_column(
             table, self.categories_column, pa.array(cats_out, type=pa.list_(pa.string()))
+        )
+        table = TransformUtils.add_column(
+            table, self.authors_column, pa.array(authors_out, type=pa.list_(pa.string()))
         )
 
         from collections import Counter
@@ -252,6 +282,13 @@ class YaraTransformConfiguration(TransformConfiguration):
             type=str,
             default=DEFAULT_CATEGORIES_COLUMN,
             help="output list<string> column name for source categories that matched",
+        )
+        parser.add_argument(
+            f"--{AUTHORS_COLUMN_KEY}",
+            type=str,
+            default=DEFAULT_AUTHORS_COLUMN,
+            help="output list<string> column name for the author of each matched rule "
+                 "(parallel to the rules column; empty string when a rule has no author)",
         )
         parser.add_argument(
             f"--{FAIL_ON_COMPILE_KEY}",

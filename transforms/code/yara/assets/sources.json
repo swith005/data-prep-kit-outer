@@ -1,22 +1,19 @@
 [
   {
-    "type": "yara",
-    "name": "ReversingLabs YARA Rules",
-    "url": "https://github.com/reversinglabs/reversinglabs-yara-rules",
-    "git_url": "https://github.com/reversinglabs/reversinglabs-yara-rules.git",
-    "description": "Open-source rules published by ReversingLabs (~1,240 rules as of Dec 2026). Mostly a code-signing certificate blocklist (~930 rules), plus ransomware (~250), backdoors, trojans, infostealers and viruses. Not archived, but last updated Nov 2025.",
-    "license": "MIT",
-    "commit": "e0a0be54aa1e11ccfd6854e4f19e9476f328fd84",
-    "rules_sha256": "e521bfa9fb720555d1fdcbf56c413c85b969b762f7e6d05b3d3664ee3d1edf2a"
-  },
-  {
-    "type": "yara",
-    "name": "Trellix ATR YARA Rules",
-    "url": "https://github.com/advanced-threat-research/Yara-Rules",
-    "git_url": "https://github.com/advanced-threat-research/Yara-Rules.git",
-    "description": "~170 rules (as of Dec 2026) from the Trellix Advanced Threat Research team, tied to published blog post investigations. Covers ransomware, APT campaign tooling, common malware families, credential stealers and miners. The upstream repository is archived (read-only); last change Mar 2025, most rules from 2022 or earlier.",
-    "license": "Apache-2.0",
-    "commit": "1919562a59f190bda60c982424f6a24c542ee3e0",
-    "rules_sha256": "e9c313f8cb4201872b5007451bb312eeecdf64aed5cb3b2b2365402c9ff368f0"
+    "type": "yara-forge",
+    "name": "YARA Forge",
+    "url": "https://github.com/YARAHQ/yara-forge",
+    "description": "Weekly rule packages from YARA Forge, which collects, quality-checks and de-duplicates rules from many public YARA repositories. Only repositories under a license in allowed_licenses are kept; repositories with no license, a copyleft license or an unrecognised one are excluded. See rules/MANIFEST.json for what was kept and excluded.",
+    "package": "extended",
+    "allowed_licenses": [
+      "Apache-2.0",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "DRL-1.1",
+      "MIT"
+    ],
+    "release": "20261220",
+    "asset_sha256": "da53c3fc8441e2a0b265290f868141df70aaa937053c3f3afa2b6a065a5267e7",
+    "rules_sha256": "030da0c8387ad2fa20bd2a035f05a4250673d9ebf753d3aef40feae98a98d1b7"
   }
 ]

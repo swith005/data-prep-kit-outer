@@ -35,7 +35,7 @@ COPY --chown=dpk:users requirements.txt requirements.txt
 RUN uv pip install --no-cache-dir -r requirements.txt
 
 # Bake YARA rules into the image at build time. --require-pinned fails the build
-# unless every source in sources.json pins a commit and rules_sha256, and the
+# unless every source in sources.json is fully pinned (see the README), and the
 # fetched rules match those pins. The manifest is written to /app/rules/MANIFEST.json.
 COPY --chown=dpk:users assets/ /home/dpk/assets/
 COPY --chown=dpk:users scripts/fetch_rules.py /home/dpk/scripts/fetch_rules.py

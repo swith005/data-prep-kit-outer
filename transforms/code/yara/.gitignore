@@ -1,5 +1,5 @@
-# Generated at build time by scripts/fetch_rules.py (tracks upstream HEAD);
-# do not commit. Ruleset is driven by assets/sources.json.
+# Generated at build time by scripts/fetch_rules.py from the pins in
+# assets/sources.json; do not commit.
 rules/
 
 # Standard local artifacts
