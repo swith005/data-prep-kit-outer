@@ -16,7 +16,13 @@ from typing import Any
 import os
 
 from data_processing.data_access import DataAccessFactoryBase
-from data_processing.utils import TransformUtils, UnrecoverableException, get_dpk_logger
+from data_processing.utils import (
+    FAILED_FILES_KEY,
+    TransformUtils,
+    UnrecoverableException,
+    failed_file_entry,
+    get_dpk_logger,
+)
 
 
 class AbstractTransformFileProcessor:
@@ -79,7 +85,9 @@ class AbstractTransformFileProcessor:
                 self._publish_stats({"data access retries": retries})
             if filedata is None:
                 self.logger.warning(f"File read resulted in None for {f_name}. Returning.")
-                self._publish_stats({"failed_reads": 1})
+                self._publish_stats(
+                    {"failed_reads": 1, FAILED_FILES_KEY: [failed_file_entry(f_name, "read", "file read returned None")]}
+                )
                 return
             self._publish_stats({"source_files": 1, "source_size": len(filedata)})
         # Process input file
@@ -106,7 +114,12 @@ class AbstractTransformFileProcessor:
         # Process other exceptions
         except Exception as e:
             self.logger.warning(f"Exception processing file {f_name}: {traceback.format_exc()}")
-            self._publish_stats({"transform execution exception": 1})
+            self._publish_stats(
+                {
+                    "transform execution exception": 1,
+                    FAILED_FILES_KEY: [failed_file_entry(f_name, "transform", f"{type(e).__name__}: {e}")],
+                }
+            )
 
     def flush(self) -> None:
         """
@@ -133,7 +146,16 @@ class AbstractTransformFileProcessor:
             self._submit_file(t_start=t_start, out_files=out_files, stats=stats)
         except Exception as e:
             self.logger.warning(f"Exception {e} flushing: {traceback.format_exc()}")
-            self._publish_stats({"transform execution exception": 1})
+            self._publish_stats(
+                {
+                    "transform execution exception": 1,
+                    FAILED_FILES_KEY: [
+                        failed_file_entry(
+                            f"{self.last_file_name}{self.last_extension or ''}", "flush", f"{type(e).__name__}: {e}"
+                        )
+                    ],
+                }
+            )
 
     def _submit_file(self, t_start: float, out_files: list[tuple[bytes, str]], stats: dict[str, Any]) -> None:
         """
@@ -180,7 +202,9 @@ class AbstractTransformFileProcessor:
                     self._publish_stats({"data access retries": retries})
                 if save_res is None:
                     self.logger.warning(f"Failed to write file {output_name}")
-                    self._publish_stats({"failed_writes": 1})
+                    self._publish_stats(
+                        {"failed_writes": 1, FAILED_FILES_KEY: [self._failed_write_entry(output_name)]}
+                    )
                 # Store execution statistics. Doing this async
                 self._publish_stats(
                     {
@@ -221,7 +245,9 @@ class AbstractTransformFileProcessor:
                         self._publish_stats({"data access retries": retries})
                     if save_res is None:
                         self.logger.warning(f"Failed to write file {output_name_indexed}")
-                        self._publish_stats({"failed_writes": 1})
+                        self._publish_stats(
+                            {"failed_writes": 1, FAILED_FILES_KEY: [self._failed_write_entry(output_name_indexed)]}
+                        )
                         break
                 self.last_file_name_next_index = start_index + count
                 self._publish_stats(
@@ -234,6 +260,15 @@ class AbstractTransformFileProcessor:
         # save transformer's statistics
         if len(stats) > 0:
             self._publish_stats(stats)
+
+    def _failed_write_entry(self, output_name: str) -> dict[str, Any]:
+        """
+        Build a failed_files entry for an output file that could not be written
+        :param output_name: output file name
+        :return: entry
+        """
+        source = self.last_file_name if self.is_folder else f"{self.last_file_name}{self.last_extension or ''}"
+        return failed_file_entry(source, "write", f"failed to write {output_name}")
 
     def _publish_stats(self, stats: dict[str, Any]) -> None:
         """

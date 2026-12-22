@@ -129,5 +129,8 @@ class PythonPoolTransformFileProcessor(AbstractTransformFileProcessor):
         :return: None
         """
         for key, val in stats.items():
-            # for all key/values
-            self.stats[key] = self.stats.get(key, 0) + val
+            # for all key/values. Lists (for example failed_files) are concatenated
+            if isinstance(val, list):
+                self.stats[key] = self.stats.get(key, []) + val
+            else:
+                self.stats[key] = self.stats.get(key, 0) + val

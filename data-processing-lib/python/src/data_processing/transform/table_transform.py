@@ -16,7 +16,7 @@ from typing import Any
 
 import pyarrow as pa
 from data_processing.transform import AbstractBinaryTransform
-from data_processing.utils import TransformUtils
+from data_processing.utils import FAILED_FILES_KEY, TransformUtils, failed_file_entry
 
 
 class AbstractTableTransform(AbstractBinaryTransform):
@@ -56,7 +56,10 @@ class AbstractTableTransform(AbstractBinaryTransform):
             return [], {"wrong file type": 1}
         if table is None:
             self.logger.warning(f"Failed to load pyarrow from file: {file_name}")
-            return [], {"failed_reads": 1}
+            return [], {
+                "failed_reads": 1,
+                FAILED_FILES_KEY: [failed_file_entry(file_name, "read", "could not convert file contents to a table")],
+            }
         # Ensure that table is not empty
         if table.num_rows == 0:
             self.logger.warning(f"table is empty, skipping processing")

@@ -26,6 +26,7 @@ from data_processing.runtime.pure_python import (
     PythonTransformRuntimeConfiguration,
 )
 from data_processing.transform import AbstractTransform, TransformStatistics, AbstractFolderTransform
+from data_processing.utils import log_failed_files
 from data_processing.utils import GB, get_dpk_logger
 
 
@@ -153,6 +154,7 @@ def orchestrate(
         logger.debug(f"Saving job metadata: {metadata}.")
         data_access.save_job_metadata(metadata)
         logger.debug("Saved job metadata.")
+        log_failed_files(stats, logger)
         return return_code
     except Exception as e:
         logger.error(f"Exception during execution {e}: {traceback.print_exc()}")

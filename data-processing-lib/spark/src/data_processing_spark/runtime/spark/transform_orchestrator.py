@@ -19,6 +19,7 @@ from datetime import datetime
 
 import yaml
 from data_processing.data_access import DataAccessFactoryBase
+from data_processing.utils import log_failed_files
 from data_processing.transform import TransformStatistics, AbstractFolderTransform
 from data_processing.utils import GB, get_dpk_logger
 from data_processing_spark.runtime.spark import (
@@ -213,6 +214,7 @@ def orchestrate(
         logger.debug(f"Saving job metadata: {metadata}.")
         data_access.save_job_metadata(metadata)
         logger.debug("Saved job metadata.")
+        log_failed_files(stats, logger)
         return return_code
     except Exception as e:
         logger.error(f"Exception during execution {e}: {traceback.print_exc()}")
