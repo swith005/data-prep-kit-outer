@@ -246,7 +246,7 @@ As shown in the output of the local run of filtering, the metadata contains seve
 
 ### Example: splitting scanner output into clean and flagged rows
 
-The filter transform is commonly used after the [YARA](../../code/yara/README.md) and [malware (ClamAV)](../../code/malware/README.md) transforms. YARA writes a boolean `yara_matched` column. ClamAV writes `virus_detection`, which holds a signature name, or null when nothing was detected. To keep rows that **neither** scanner flagged:
+The filter transform is commonly used after the [YARA](../../code/yara/README.md) and [malware (ClamAV)](../../code/malware/README.md) transforms. YARA writes a boolean `yara_matched` column. ClamAV writes `virus_detection`, which holds a signature name, `ScanError: <reason>` when ClamAV could not scan the row, or null when nothing was detected. Scan errors therefore count as flagged in the criteria below. To keep rows that **neither** scanner flagged:
 ```
 filter_criteria_list = ["virus_detection IS NULL", "yara_matched = false"]
 filter_logical_operator = "AND"

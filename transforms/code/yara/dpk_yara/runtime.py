@@ -21,7 +21,7 @@ from data_processing.runtime.pure_python import (
 )
 from data_processing.transform import TransformStatistics
 from data_processing.utils import get_dpk_logger
-from dpk_yara.transform import YaraTransformConfiguration
+from dpk_yara.transform import YaraTransformConfiguration, add_summary_stats
 
 
 logger = get_dpk_logger()
@@ -34,11 +34,7 @@ class YaraPythonTransformRuntime(DefaultPythonTransformRuntime):
         super().__init__(params)
 
     def compute_execution_stats(self, stats: TransformStatistics) -> None:
-        s = stats.get_execution_stats()
-        total = s.get("total_docs", 0)
-        if total > 0:
-            s["pct_docs_infected"] = round(100.0 * s.get("docs_infected", 0) / total, 2)
-            s["pct_docs_clean"] = round(100.0 * s.get("docs_clean", 0) / total, 2)
+        add_summary_stats(stats.get_execution_stats(), self.params)
 
 
 class YaraPythonTransformConfiguration(PythonTransformRuntimeConfiguration):

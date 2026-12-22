@@ -70,3 +70,36 @@ def test_category_restriction(rules_dir):
     t = YaraTransform({"yara_rules_dir": str(rules_dir), "yara_category": "gamma"})
     out = _scan(t, b"alpha-marker gamma-marker")
     assert out["yara_categories"] == [["gamma"]]
+
+
+def test_not_scanned_rows_are_counted(rules_dir):
+    t = YaraTransform({"yara_rules_dir": str(rules_dir)})
+    table = pa.table({"binary_contents": pa.array([b"alpha-marker", b"", None], type=pa.binary())})
+    _, metadata = t.transform(table)
+    assert metadata["docs_infected"] == 1
+    assert metadata["docs_not_scanned"] == 2
+    assert metadata["docs_clean"] == 2  # unscanned rows are still reported as clean
+
+
+def test_summary_stats_record_rule_provenance(tmp_path):
+    from dpk_yara.transform import add_summary_stats
+
+    (tmp_path / "MANIFEST.json").write_text(
+        '{"fetched_at": "2026-12-21T20:32:22+00:00", "sources": [{"name": "YARA Forge", "type": "yara-forge",'
+        ' "package": "extended", "release": "20261220", "pinned": true, "rules_sha256": "030d", "rule_count": 8450,'
+        ' "files": {"x": "y"}, "included": []}]}'
+    )
+    stats = {"total_docs": 4, "docs_clean": 3, "docs_infected": 1}
+    add_summary_stats(stats, {"yara_rules_dir": str(tmp_path)})
+    assert stats["pct_docs_infected"] == 25.0
+    assert stats["yara_rules"] == {
+        "rules_dir": str(tmp_path),
+        "fetched_at": "2026-12-21T20:32:22+00:00",
+        "sources": [
+            {"name": "YARA Forge", "type": "yara-forge", "package": "extended", "release": "20261220",
+             "pinned": True, "rules_sha256": "030d", "rule_count": 8450},
+        ],
+    }
+    stats = {}
+    add_summary_stats(stats, {"yara_rules_dir": str(tmp_path / "none"), "yara_category": "eicar"})
+    assert stats["yara_rules"] == {"rules_dir": str(tmp_path / "none"), "category": "eicar", "manifest": "not found"}

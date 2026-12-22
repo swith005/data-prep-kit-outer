@@ -20,7 +20,7 @@ from data_processing_ray.runtime.ray import (
     RayTransformRuntimeConfiguration,
     Transform,
 )
-from dpk_yara.transform import YaraTransformConfiguration
+from dpk_yara.transform import YaraTransformConfiguration, add_summary_stats
 
 
 logger = get_dpk_logger()
@@ -33,10 +33,7 @@ class YaraRayTransformRuntime(DefaultRayTransformRuntime):
         super().__init__(params)
 
     def compute_execution_stats(self, stats: dict[str, Any]) -> dict[str, Any]:
-        total = stats.get("total_docs", 0)
-        if total > 0:
-            stats["pct_docs_infected"] = round(100.0 * stats.get("docs_infected", 0) / total, 2)
-            stats["pct_docs_clean"] = round(100.0 * stats.get("docs_clean", 0) / total, 2)
+        add_summary_stats(stats, self.params)
         return stats
 
 

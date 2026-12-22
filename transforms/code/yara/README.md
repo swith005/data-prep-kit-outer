@@ -190,6 +190,7 @@ The transform resolves `yara_rules_dir` in this order:
 The transform writes a `metadata.json` to the output folder. Its `job_output_stats` block contains these statistics, summed across all input files:
 
 * `total_docs` — rows scanned (including null or empty rows, which are never matched).
+* `docs_not_scanned` — null or empty rows. They are never scanned and are also counted in `docs_clean`.
 * `docs_clean` — rows with no rule match. As described [above](#what-a-match-does-and-does-not-mean), this means "nothing detected", not "verified safe".
 * `docs_infected` — rows that matched at least one rule. This includes certificate-blocklist and miner rules, not only malware.
 * `total_rule_hits` — total rule matches across all rows. One row can match several rules.
@@ -197,6 +198,7 @@ The transform writes a `metadata.json` to the output folder. Its `job_output_sta
 * `docs_infected_by_<category>` — rows matched by each category, for example `docs_infected_by_yara_forge_signature_base`.
 * `rule_<rule name>` — match counts for the **10 most frequent rules in each input table**, added up across files. Rules that are rare in every file can be missing. For a complete per-rule count, count the values in the `yara_rules` column.
 * `pct_docs_infected` / `pct_docs_clean` — computed once from the totals above and rounded to 2 decimal places. Very low match rates can show as `0.0`, so use `docs_infected` for exact numbers.
+* `yara_rules` — the rule set the job used, read from `MANIFEST.json` in the rules directory: for each source its `name`, `type`, `package`, `release` or `commit`, `pinned`, `rules_sha256`, `rule_count` and `file_count`. If the rules directory has no manifest (for example hand-placed rules), it records `"manifest": "not found"`.
 
 > **`metadata.json` describes one run only.** The data-access layer always writes `{output_folder}/metadata.json`. If you process a dataset over several runs into the same output folder (for example with `--data_checkpointing True`, where a re-run skips files that already have output), each run overwrites the previous `metadata.json`. The last file then only describes the files that run processed. The per-row columns in the output parquet files are not affected, so recompute dataset-wide statistics from them.
 

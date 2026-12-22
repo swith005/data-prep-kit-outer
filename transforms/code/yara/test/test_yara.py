@@ -52,6 +52,7 @@ expected_metadata_list = [
         "total_docs": 2,
         "docs_clean": 1,
         "docs_infected": 1,
+        "docs_not_scanned": 0,
         "total_rule_hits": 1,
         "unique_rules_matched": 1,
         "docs_infected_by_eicar": 1,

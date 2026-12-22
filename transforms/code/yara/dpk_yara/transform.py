@@ -15,6 +15,7 @@
 # (https://github.ibm.com/AI-Code-Security/omniscan) by Dhilung Kirat,
 # IBM Research. Used under Apache-2.0 with attribution.
 
+import json
 import os
 from argparse import ArgumentParser, Namespace
 from pathlib import Path
@@ -65,6 +66,36 @@ def resolve_rules_dir(explicit: Optional[str]) -> Path:
     if baked.exists():
         return baked
     return Path(__file__).resolve().parent.parent / "rules"
+
+
+def rules_provenance(rules_dir: Path, category: Optional[str] = None) -> dict[str, Any]:
+    """Describe the rules in use, from the MANIFEST.json that fetch_rules.py writes."""
+    info: dict[str, Any] = {"rules_dir": str(rules_dir)}
+    if category:
+        info["category"] = category
+    manifest = rules_dir / "MANIFEST.json"
+    try:
+        data = json.loads(manifest.read_text())
+    except (OSError, ValueError):
+        info["manifest"] = "not found"
+        return info
+    info["fetched_at"] = data.get("fetched_at")
+    keys = ("name", "type", "package", "release", "commit", "pinned", "rules_sha256", "rule_count", "file_count")
+    info["sources"] = [{k: e[k] for k in keys if k in e} for e in data.get("sources", [])]
+    return info
+
+
+def add_summary_stats(stats: dict[str, Any], params: dict[str, Any]) -> None:
+    """Add job-level statistics once, after the per-file statistics are summed.
+
+    Strings cannot go into the per-file statistics (the runtime adds those up),
+    so the rule provenance is added here.
+    """
+    total = stats.get("total_docs", 0)
+    if total > 0:
+        stats["pct_docs_infected"] = round(100.0 * stats.get("docs_infected", 0) / total, 2)
+        stats["pct_docs_clean"] = round(100.0 * stats.get("docs_clean", 0) / total, 2)
+    stats["yara_rules"] = rules_provenance(resolve_rules_dir(params.get(RULES_DIR_KEY)), params.get(CATEGORY_KEY))
 
 
 class YaraTransform(AbstractTableTransform):
@@ -169,6 +200,7 @@ class YaraTransform(AbstractTableTransform):
 
         values = table[self.input_column].to_pylist()
         matched, rules_out, tags_out, cats_out, authors_out = [], [], [], [], []
+        not_scanned = 0
 
         for value in values:
             data = self._to_bytes(value)
@@ -176,7 +208,9 @@ class YaraTransform(AbstractTableTransform):
             hit_tags: set = set()
             hit_cats: list[str] = []
             hit_authors: list[str] = []
-            if data:
+            if not data:
+                not_scanned += 1
+            else:
                 for compiled in self._compiled:
                     for m in compiled.match(data=data):
                         hit_rules.append(m.rule)
@@ -218,6 +252,7 @@ class YaraTransform(AbstractTableTransform):
             "total_docs": nrows,
             "docs_clean": nrows - infected,
             "docs_infected": infected,
+            "docs_not_scanned": not_scanned,
             "total_rule_hits": total_rule_hits,
             "unique_rules_matched": len(unique_rules),
         }
